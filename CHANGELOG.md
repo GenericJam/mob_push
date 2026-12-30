@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-30
+
 ### Fixed
 
 - **No more Req deprecation warning on every push** (MOB-614). On Req

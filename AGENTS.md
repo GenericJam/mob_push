@@ -161,7 +161,7 @@ and attach it.
 
 ## Dependencies
 
-- `req ~> 0.5` — HTTP client (Finch-backed, HTTP/2 support for APNs)
+- `req ~> 0.7` — HTTP client (Finch-backed, HTTP/2 support for APNs). Name a Finch pool with `finch: [name: pool]`; Req 0.7 deprecates a bare `finch: pool` and warns on every request (MOB-614)
 - `jose ~> 1.11` — JWT signing (ES256 for APNs, RS256 for FCM service account)
 - `jason ~> 1.4` — JSON encode/decode
 - `ex_doc` — docs only, dev runtime: false

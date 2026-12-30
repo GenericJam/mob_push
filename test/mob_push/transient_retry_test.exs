@@ -1,13 +1,3 @@
-# Finch 0.22+ wraps Mint errors in Finch.HTTPError. The locked Finch predates
-# it, so define a stand-in with the same fields when it's missing.
-if !Code.ensure_loaded?(Finch.HTTPError) do
-  defmodule Finch.HTTPError do
-    defexception [:reason, :module, :source]
-    @impl Exception
-    def message(%{reason: reason}), do: inspect(reason)
-  end
-end
-
 defmodule MobPush.TransientRetryTest do
   # MOB-318: the first APNs send after VM boot lands while the HTTP/2 pool
   # is still connecting, and Finch answers `pool_not_available` without
@@ -103,18 +93,10 @@ defmodule MobPush.TransientRetryTest do
       end
     end
 
-    test "unprocessed arriving as a raw Finch.HTTPError (Req <= 0.5.17 on Finch 0.22+) is retried" do
-      script = stub([finch_http2_error(:unprocessed), response(200)])
-
-      assert :ok = APNS.send("devicetoken", %{title: "a", body: "b"})
-      assert attempts(script) == 2
-    end
-
     test "errors where the request may have reached Apple are not retried (no duplicate push)" do
       for error <- [
             http2_error(:connection_closed),
             http2_error({:server_closed_request, :internal_error}),
-            finch_http2_error(:connection_closed),
             %Req.TransportError{reason: :timeout},
             %Req.TransportError{reason: :closed}
           ] do
@@ -147,7 +129,7 @@ defmodule MobPush.TransientRetryTest do
       script = stub([response(200)])
 
       assert :ok = APNS.send("devicetoken", %{title: "a", body: "b"})
-      assert [%{options: %{finch: MobPush.APNSFinch}}] = requests(script)
+      assert [%{options: %{finch: [name: MobPush.APNSFinch]}}] = requests(script)
     end
   end
 
@@ -186,25 +168,29 @@ defmodule MobPush.TransientRetryTest do
 
   # ── Helpers ────────────────────────────────────────────────────────────────
 
-  # Installs a Req adapter that answers each request with the next scripted
-  # result (a 0-arity function is called for it) and records the request
-  # and its start time. Returns the recording agent.
+  # Req adapter that answers each request with the next result scripted by
+  # stub/1 (a 0-arity function is called for it) and records the request and
+  # its start time.
+  defmodule ScriptedAdapter do
+    @moduledoc false
+
+    def run(request) do
+      started = System.monotonic_time(:millisecond)
+
+      result =
+        Agent.get_and_update(__MODULE__, fn {[next | rest], seen} ->
+          {next, {rest, [{started, request} | seen]}}
+        end)
+
+      {request, if(is_function(result, 0), do: result.(), else: result)}
+    end
+  end
+
+  # Installs ScriptedAdapter with a fresh script. Returns the recording agent.
   defp stub(results) do
-    {:ok, agent} = Agent.start_link(fn -> {results, []} end)
-
-    Req.default_options(
-      adapter: fn request ->
-        started = System.monotonic_time(:millisecond)
-
-        result =
-          Agent.get_and_update(agent, fn {[next | rest], seen} ->
-            {next, {rest, [{started, request} | seen]}}
-          end)
-
-        {request, if(is_function(result, 0), do: result.(), else: result)}
-      end
-    )
-
+    if previous = Process.whereis(ScriptedAdapter), do: Agent.stop(previous)
+    {:ok, agent} = Agent.start_link(fn -> {results, []} end, name: ScriptedAdapter)
+    Req.default_options(adapter: ScriptedAdapter)
     agent
   end
 
@@ -222,9 +208,6 @@ defmodule MobPush.TransientRetryTest do
 
   defp pool_not_available, do: http2_error(:pool_not_available)
   defp http2_error(reason), do: %Req.HTTPError{protocol: :http2, reason: reason}
-
-  defp finch_http2_error(reason),
-    do: struct(Finch.HTTPError, module: Mint.HTTP2, reason: reason)
 
   defp response(status, body \\ ""), do: Req.Response.new(status: status, body: body)
 

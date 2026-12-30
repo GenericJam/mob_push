@@ -89,20 +89,34 @@ defmodule MobPush.HTTPTest do
     {result, stderr, log}
   end
 
+  # The acceptor owns the listener, so the server outlives the test process
+  # until teardown. Teardown stops the Finch pools for the server first: a
+  # live HTTP/2 pool would otherwise reconnect to the closed port and keep
+  # logging "Failed to connect" after the test. Killing the acceptor then
+  # closes the listener and kills its linked handlers.
   defp start_server(serve) do
     {:ok, listen} =
       :gen_tcp.listen(0, [:binary, ip: {127, 0, 0, 1}, active: false, reuseaddr: true])
 
-    on_exit(fn -> :gen_tcp.close(listen) end)
-    spawn(fn -> accept_loop(listen, serve) end)
     {:ok, port} = :inet.port(listen)
+    acceptor = spawn(fn -> receive(do: (:go -> accept_loop(listen, serve))) end)
+    :ok = :gen_tcp.controlling_process(listen, acceptor)
+    send(acceptor, :go)
+
+    on_exit(fn ->
+      for finch <- [MobPush.APNSFinch, MobPush.Finch],
+          do: Finch.stop_pool(finch, "http://127.0.0.1:#{port}")
+
+      Process.exit(acceptor, :kill)
+    end)
+
     port
   end
 
   defp accept_loop(listen, serve) do
     case :gen_tcp.accept(listen) do
       {:ok, socket} ->
-        pid = spawn(fn -> receive(do: (:go -> serve.(socket))) end)
+        pid = spawn_link(fn -> receive(do: (:go -> serve.(socket))) end)
         :ok = :gen_tcp.controlling_process(socket, pid)
         send(pid, :go)
         accept_loop(listen, serve)

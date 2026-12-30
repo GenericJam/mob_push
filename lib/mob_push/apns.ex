@@ -70,7 +70,12 @@ defmodule MobPush.APNS do
         {"content-type", "application/json"}
       ]
 
-      case MobPush.HTTP.post(finch: MobPush.APNSFinch, url: url, headers: headers, body: body) do
+      case MobPush.HTTP.post(
+             finch: [name: MobPush.APNSFinch],
+             url: url,
+             headers: headers,
+             body: body
+           ) do
         {:ok, %{status: 200}} ->
           :ok
 

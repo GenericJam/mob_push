@@ -46,7 +46,7 @@ defmodule MobPush.HTTP do
     deadline = System.monotonic_time(:millisecond) + @retry_budget_ms
 
     [
-      finch: MobPush.Finch,
+      finch: [name: MobPush.Finch],
       retry: &retry(&1, &2, deadline),
       max_retries: @max_retries,
       retry_log_level: :debug
@@ -68,11 +68,6 @@ defmodule MobPush.HTTP do
   end
 
   defp unprocessed?(%Req.HTTPError{protocol: :http2, reason: reason}),
-    do: reason in @unprocessed_reasons
-
-  # Req <= 0.5.17 passes Finch 0.22+'s HTTP/2 errors through unconverted.
-  # A map pattern, because older Finch has no such struct to compile against.
-  defp unprocessed?(%{__struct__: Finch.HTTPError, module: Mint.HTTP2, reason: reason}),
     do: reason in @unprocessed_reasons
 
   defp unprocessed?(_response_or_exception), do: false

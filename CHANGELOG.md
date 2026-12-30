@@ -6,6 +6,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **No more Req deprecation warning on every push** (MOB-614). On Req
+  0.7, each `MobPush.send/3` printed "setting `:finch` to a Finch pool name
+  is deprecated", because mob_push named its Finch pools with a bare
+  `finch: pool`. It now uses `finch: [name: pool]`, the form Req 0.7
+  introduced.
+
+### Changed
+
+- **Requires Req 0.7 or later** (was `~> 0.5`). Req 0.5 and 0.6 don't
+  accept `finch: [name: pool]`. An app held to an older Req by another
+  dependency can stay on mob_push 0.2.4.
+
 ## [0.2.4] - 2026-10-15
 
 ### Security
